@@ -1,0 +1,45 @@
+const express = require('express');
+const axios = require('axios');
+const cors = require('cors');
+
+const app = express();
+app.use(cors());
+
+const API_KEY = '7RIJYBM22U7K4ZACF4DAD7MIXTCWVJYY47';
+const USDT_CONTRACT = '0x55d398326f99059ff775485246999027b3197955';
+
+// القائمة المستهدفة
+const TARGETS = [100, 200, 500, 1000, 5000, 10000];
+
+app.get('/api/transactions', async (req, res) => {
+    try {
+        // سحب آخر 100 معاملة (يمكن زيادة الرقم إلى 500 لزيادة النتائج)
+        const url = `https://api.bscscan.com/api?module=account&action=tokentx&contractaddress=${USDT_CONTRACT}&page=1&offset=100&sort=desc&apikey=${API_KEY}`;
+        
+        const response = await axios.get(url);
+        if (response.data.status !== "1") return res.status(400).json({ error: "BscScan Error" });
+
+        const txs = response.data.result;
+
+        const filtered = txs.map(tx => {
+            const rawAmount = parseFloat(tx.value) / Math.pow(10, parseInt(tx.tokenDecimal));
+            const roundedAmount = Math.floor(rawAmount); // تقريب المبلغ (مثلاً 100.5 تصبح 100)
+            
+            return {
+                hash: tx.hash,
+                from: tx.from,
+                to: tx.to,
+                actualAmount: rawAmount.toFixed(2), // القيمة الحقيقية بالفاصلة للعرض
+                category: roundedAmount, // الفئة للفلترة
+                time: new Date(tx.timeStamp * 1000).toLocaleTimeString('ar-SA')
+            };
+        }).filter(tx => TARGETS.includes(tx.category));
+
+        res.json(filtered);
+    } catch (error) {
+        res.status(500).json({ error: 'Server Error' });
+    }
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
